@@ -87,5 +87,8 @@ def require_write_access(x_api_key: str | None = Header(None, alias="X-API-Key")
     """Если API_KEY задан, POST-ручки требуют заголовок X-API-Key."""
     if not settings.api_key:
         return
-    if not x_api_key or not secrets.compare_digest(x_api_key, settings.api_key):
+    # compare_digest для str поддерживает только ASCII; ключ может быть Unicode.
+    supplied = (x_api_key or "").encode("utf-8")
+    expected = settings.api_key.encode("utf-8")
+    if not x_api_key or not secrets.compare_digest(supplied, expected):
         raise HTTPException(401, "неверный или отсутствующий X-API-Key")

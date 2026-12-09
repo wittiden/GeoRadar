@@ -43,6 +43,13 @@ def test_require_write_access_uses_configured_key(monkeypatch):
         deps.require_write_access(None)
 
 
+def test_require_write_access_supports_unicode_keys(monkeypatch):
+    monkeypatch.setattr(deps.settings, "api_key", "секрет-ключа")
+    deps.require_write_access("секрет-ключа")
+    with pytest.raises(HTTPException):
+        deps.require_write_access("секрет-ключ")
+
+
 def test_require_write_access_open_without_key(monkeypatch):
     monkeypatch.setattr(deps.settings, "api_key", None)
     deps.require_write_access(None)
