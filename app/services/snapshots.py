@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, func, select
@@ -26,6 +28,23 @@ logger = logging.getLogger(__name__)
 RETAINED_DATASETS = {"orsha-ap-substances"}
 
 
+def infer_item_count(content: bytes) -> int | None:
+    """Пытается посчитать элементы ответа без знания конкретного адаптера."""
+    stripped = content.lstrip()
+    if stripped.startswith((b"{", b"[")):
+        try:
+            payload = json.loads(content)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            payload = None
+        if isinstance(payload, dict) and isinstance(payload.get("nodes"), list):
+            return len(payload["nodes"])
+        if isinstance(payload, list):
+            return len(payload)
+    if b"<item" in content:
+        return len(re.findall(rb"<item(?:\s|>)", content))
+    return None
+
+
 def save_snapshot(
     db: Session,
     *,
@@ -40,6 +59,7 @@ def save_snapshot(
     digest = hashlib.sha256(content).hexdigest()
     now = datetime.now(UTC)
     payload = gzip.compress(content, compresslevel=6) if settings.store_raw_snapshots else None
+    resolved_count = item_count if item_count is not None else infer_item_count(content)
     stmt = insert(SourceSnapshot).values(
         source=source,
         dataset=dataset,
@@ -47,7 +67,7 @@ def save_snapshot(
         fetched_at=now,
         sha256=digest,
         size_bytes=len(content),
-        item_count=item_count,
+        item_count=resolved_count,
         payload=payload,
         last_seen_at=now,
         seen_count=1,
