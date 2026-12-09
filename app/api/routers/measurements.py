@@ -6,14 +6,14 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_measurement_filter, inclusive_end, parse_bbox
+from app.api.deps import get_measurement_filter, parse_bbox, validate_range
 from app.api.schemas import ExportRequest, MeasurementDetailOut, MeasurementOut, Page
 from app.contract import MINSK
 from app.core.config import settings
 from app.core.db import SessionLocal, get_db
 from app.models import Measurement
 from app.services.csv_io import content_disposition, iter_export_csv, selected_columns
-from app.services.filters import MeasurementFilter, aware, measurement_columns, measurement_select
+from app.services.filters import MeasurementFilter, measurement_columns, measurement_select
 
 router = APIRouter(prefix="/measurements", tags=["measurements"])
 
@@ -119,14 +119,15 @@ def export_measurements_post(payload: ExportRequest, db: Session = Depends(get_d
         raise HTTPException(422, "delimiter: допустимы , ; \\t |")
     if payload.limit < 1 or payload.limit > settings.export_max_rows:
         raise HTTPException(422, f"limit: от 1 до {settings.export_max_rows}")
+    date_from_value, date_to_value = validate_range(payload.date_from, payload.date_to)
     filters = MeasurementFilter(
         source=payload.source,
         station_id=payload.station_id,
         parameter=payload.parameter,
         kind=payload.kind,
         sub_point=payload.sub_point,
-        date_from=aware(payload.date_from),
-        date_to=inclusive_end(payload.date_to),
+        date_from=date_from_value,
+        date_to=date_to_value,
         q=payload.q,
         bbox=parse_bbox(payload.bbox),
         period_kind=payload.period_kind,

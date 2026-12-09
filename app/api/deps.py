@@ -28,6 +28,17 @@ def inclusive_end(value: datetime | None) -> datetime | None:
     return value
 
 
+def validate_range(
+    date_from: datetime | None, date_to: datetime | None
+) -> tuple[datetime | None, datetime | None]:
+    """Нормализует границы и отклоняет перевёрнутый диапазон."""
+    from_value = aware(date_from)
+    to_value = inclusive_end(date_to)
+    if from_value is not None and to_value is not None and from_value > to_value:
+        raise HTTPException(422, "date_from должен быть меньше или равен date_to")
+    return from_value, to_value
+
+
 def get_station_filter(
     source: list[str] | None = Query(None, description="Источник; можно несколько: ?source=a&source=b"),
     kind: list[str] | None = Query(None, description="Тип станции"),
@@ -53,14 +64,15 @@ def get_measurement_filter(
     upload_id: list[int] | None = Query(None, description="Загруженные файлы; можно несколько"),
     ids: list[int] | None = Query(None, description="Явный выбор измерений по id (для выгрузки)"),
 ) -> MeasurementFilter:
+    date_from_value, date_to_value = validate_range(date_from, date_to)
     return MeasurementFilter(
         source=source,
         station_id=station_id,
         parameter=parameter,
         kind=kind,
         sub_point=sub_point,
-        date_from=aware(date_from),
-        date_to=inclusive_end(date_to),
+        date_from=date_from_value,
+        date_to=date_to_value,
         q=q,
         bbox=parse_bbox(bbox),
         period_kind=period_kind,

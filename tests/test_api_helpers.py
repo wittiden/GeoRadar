@@ -1,7 +1,10 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app.api.deps import inclusive_end
+import pytest
+from fastapi import HTTPException
+
+from app.api.deps import inclusive_end, validate_range
 from app.core.metrics import path_label
 
 MINSK = ZoneInfo("Europe/Minsk")
@@ -14,6 +17,18 @@ def test_inclusive_end_turns_date_into_end_of_day():
 def test_inclusive_end_keeps_explicit_time():
     value = datetime(2026, 12, 9, 12, 30, tzinfo=MINSK)
     assert inclusive_end(value) == value
+
+
+def test_validate_range_rejects_inverted_dates():
+    with pytest.raises(HTTPException) as exc:
+        validate_range(datetime(2026, 12, 10), datetime(2026, 12, 9))
+    assert exc.value.status_code == 422
+
+
+def test_validate_range_accepts_normal_dates():
+    start, end = validate_range(datetime(2026, 12, 9), datetime(2026, 12, 9))
+    assert start == datetime(2026, 12, 9, tzinfo=MINSK)
+    assert end == datetime(2026, 12, 9, 23, 59, 59, 999999, tzinfo=MINSK)
 
 
 def test_metrics_labels_normalize_ids_and_source_codes():
