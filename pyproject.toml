@@ -20,7 +20,7 @@ dependencies = [
     "python-multipart>=0.0.18,<1",
     "rapidfuzz>=3.10,<4",
     "redis>=5.2,<7",
-    "sqlalchemy>=2.0.36,<2.1",
+    "sqlalchemy>=2.0.36,<2.2",
     "tzdata>=2024.2",
     "uvicorn[standard]>=0.32,<1",
 ]
