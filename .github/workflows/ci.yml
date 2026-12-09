@@ -45,6 +45,9 @@ jobs:
       - name: Compile Python sources
         run: uv run --frozen python -m compileall -q app alembic scripts
 
+      - name: Actionlint
+        uses: raven-actions/actionlint@v2
+
   tests:
     name: Tests (Testcontainers)
     runs-on: ubuntu-latest
