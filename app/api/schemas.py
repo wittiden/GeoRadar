@@ -132,6 +132,7 @@ class RunOut(BaseModel):
     inserted: int
     updated: int
     duplicates: int
+    conflicts: int = 0
     rejected: int
     stations: int
     errors: list | None = None

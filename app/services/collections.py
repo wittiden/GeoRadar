@@ -158,6 +158,7 @@ def run_collection(
     run.inserted = result.inserted
     run.updated = result.updated
     run.duplicates = result.duplicates
+    run.conflicts = result.conflicts
     run.rejected = result.rejected
     run.stations = result.stations
     run.errors = result.errors or None

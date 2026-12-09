@@ -106,6 +106,7 @@ class CollectionRun(Base):
     inserted: Mapped[int] = mapped_column(Integer, server_default="0")
     updated: Mapped[int] = mapped_column(Integer, server_default="0")
     duplicates: Mapped[int] = mapped_column(Integer, server_default="0")
+    conflicts: Mapped[int] = mapped_column(Integer, server_default="0")
     rejected: Mapped[int] = mapped_column(Integer, server_default="0")
     stations: Mapped[int] = mapped_column(Integer, server_default="0")
     errors: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
