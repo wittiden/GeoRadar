@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.api import deps
 from app.api.deps import inclusive_end, validate_range
+from app.api.schemas import StatsOut
 from app.core.metrics import path_label
 
 MINSK = ZoneInfo("Europe/Minsk")
@@ -45,6 +46,24 @@ def test_require_write_access_uses_configured_key(monkeypatch):
 def test_require_write_access_open_without_key(monkeypatch):
     monkeypatch.setattr(deps.settings, "api_key", None)
     deps.require_write_access(None)
+
+
+def test_stats_nested_datetimes_are_minsk():
+    value = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
+    stats = StatsOut(
+        generated_at=value,
+        totals={},
+        by_source=[{"first_measured_at": value, "last_measured_at": None}],
+        by_parameter=[{"last_measured_at": value}],
+        by_period=[],
+        snapshots=[{"last_seen_at": value}],
+    )
+    dumped = stats.model_dump(mode="json")
+    assert dumped["generated_at"] == "2026-12-09T12:00:00+03:00"
+    assert dumped["by_source"][0]["first_measured_at"] == "2026-12-09T12:00:00+03:00"
+    assert dumped["by_source"][0]["last_measured_at"] is None
+    assert dumped["by_parameter"][0]["last_measured_at"] == "2026-12-09T12:00:00+03:00"
+    assert dumped["snapshots"][0]["last_seen_at"] == "2026-12-09T12:00:00+03:00"
 
 
 def test_metrics_labels_normalize_ids_and_source_codes():

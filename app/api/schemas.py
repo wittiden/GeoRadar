@@ -12,6 +12,17 @@ from app.contract import to_minsk
 T = TypeVar("T")
 
 
+def _minsk_values(value):
+    """Рекурсивно приводит datetime в словарях статистики к Europe/Minsk."""
+    if isinstance(value, datetime):
+        return to_minsk(value).isoformat(timespec="seconds")
+    if isinstance(value, dict):
+        return {key: _minsk_values(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_minsk_values(item) for item in value]
+    return value
+
+
 class Page(BaseModel, Generic[T]):
     total: int
     limit: int
@@ -230,6 +241,10 @@ class StatsOut(BaseModel):
     @field_serializer("generated_at")
     def _dt(self, value: datetime) -> str:
         return to_minsk(value).isoformat(timespec="seconds")
+
+    @field_serializer("by_source", "by_parameter", "snapshots")
+    def _nested_dt(self, value):
+        return _minsk_values(value)
 
 
 class MetaOut(BaseModel):
