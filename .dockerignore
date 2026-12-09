@@ -14,3 +14,5 @@ pgdata
 pgadmin_data
 redisdata
 docs
+tests
+scripts

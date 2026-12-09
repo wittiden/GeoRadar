@@ -26,7 +26,7 @@ HTTP API. Поддерживает загрузку новых данных из
 - Celery 5, Redis 7, Celery Beat, Flower
 - httpx, lxml, pandas, rapidfuzz
 - Prometheus (`prometheus-client`), JSON-логи
-- pytest, ruff, Docker Compose
+- pytest, ruff, Testcontainers, Docker Compose
 
 ## Быстрый старт
 
@@ -66,7 +66,7 @@ docker compose up -d --build
 Полный сброс данных: `docker compose down -v` (удаляет БД, Redis и pgAdmin).
 
 Если меняете `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB`, обновите
-`DATABASE_URL`, `TEST_DATABASE_URL` и `docker/pgadmin/servers.json` — иначе
+`DATABASE_URL` и `docker/pgadmin/servers.json` — иначе
 `migrate` не подключится. `pg_trgm` создаётся миграцией `0002`; для managed
 PostgreSQL пользователь должен иметь право `CREATE EXTENSION`.
 
@@ -283,7 +283,7 @@ GitHub Actions: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Запу
 | Job | Что проверяет |
 |---|---|
 | `lint` | `uv lock --check`, `ruff check`, `compileall` |
-| `tests` | unit + интеграционные тесты с PostgreSQL 16 (сервис-контейнер) |
+| `tests` | unit + интеграционные тесты; PostgreSQL 16 поднимается Testcontainers |
 | `docker` | `docker compose config`, сборка образов, миграции, `/ready`, CLI `collect demo`, async Celery, API smoke, очистка |
 
 Docker-job поднимает только `db`, `redis`, `migrate`, `api` — без обращения к
@@ -293,14 +293,14 @@ orsha-ecokarta.gov.by.
 ## Тесты
 
 ```bash
-# быстрые unit-тесты (без БД)
+# все тесты; PostgreSQL для интеграционных поднимается Testcontainers
 uv run pytest -q
+
+# только unit-тесты, без Docker/Testcontainers
+uv run pytest -q -m "not integration"
 
 # линтер
 uv run ruff check .
-
-# интеграционные тесты с PostgreSQL в compose (авторитетный прогон)
-docker compose --profile test run --rm tests
 
 # проверка lockfile и compose
 uv lock --check
@@ -310,9 +310,12 @@ docker compose config --quiet
 `.python-version` фиксирует Python 3.12 — тот же, что в Docker-образе.
 `uv run` при необходимости скачает его автоматически.
 
-Интеграционные тесты создают отдельную БД `eco_test` (или ту, что указана в
-`TEST_DATABASE_URL`) и не трогают основную `eco`. Для запуска на хосте задайте
-`TEST_DATABASE_URL=postgresql+psycopg://eco:eco@localhost:5432/eco_test`.
+Интеграционные тесты не используют `docker-compose` и не требуют внешней БД:
+fixture `postgres_container` через Testcontainers поднимает
+`postgres:16-alpine` на случайном порту, создаёт `eco_test`, применяет схему
+и останавливает контейнер после сессии. Нужен только запущенный Docker
+(на Windows — Docker Desktop). Если Docker недоступен локально, integration-
+тесты помечаются `skip`; в CI (`CI=true`) отсутствие Testcontainers — ошибка.
 
 ## Настройки
 

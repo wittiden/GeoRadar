@@ -1,44 +1,58 @@
+import contextlib
 import os
 from collections.abc import Iterator
 
 import pytest
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
+from testcontainers.community.postgres import PostgresContainer
 
 from app.models import Base
 
-
-def _test_url() -> str | None:
-    return os.getenv("TEST_DATABASE_URL")
+POSTGRES_IMAGE = "postgres:16-alpine"
 
 
 @pytest.fixture(scope="session")
-def pg_engine():
-    url = _test_url()
-    if not url:
-        pytest.skip("TEST_DATABASE_URL не задан")
-    parsed = make_url(url)
-    if not parsed.database or not parsed.database.endswith("_test"):
-        pytest.skip("TEST_DATABASE_URL должен указывать на отдельную БД, оканчивающуюся на _test")
-    admin = create_engine(parsed.set(database="postgres"), isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        exists = conn.execute(
-            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": parsed.database}
-        ).scalar()
-        if not exists:
-            conn.execute(text(f'CREATE DATABASE "{parsed.database}"'))
-    admin.dispose()
+def postgres_container():
+    """PostgreSQL для интеграционных тестов поднимается Testcontainers."""
+    container = None
+    try:
+        container = PostgresContainer(
+            POSTGRES_IMAGE,
+            username="eco",
+            password="eco",
+            dbname="eco_test",
+            driver="psycopg",
+        )
+        container.start()
+    except Exception as exc:  # pragma: no cover - зависит от окружения
+        if container is not None:
+            with contextlib.suppress(Exception):
+                container.stop()
+        # В CI отсутствие Docker/Testcontainers — ошибка, локально — skip.
+        if os.getenv("CI"):
+            raise
+        pytest.skip(f"Testcontainers/Docker недоступен: {type(exc).__name__}: {exc}")
+    try:
+        yield container
+    finally:
+        container.stop()
 
+
+@pytest.fixture(scope="session")
+def pg_engine(postgres_container):
+    host = postgres_container.get_container_host_ip()
+    port = postgres_container.get_exposed_port(5432)
+    url = f"postgresql+psycopg://eco:eco@{host}:{port}/eco_test"
     engine = create_engine(url, pool_pre_ping=True)
     try:
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
             Base.metadata.drop_all(conn)
             Base.metadata.create_all(conn)
-    except Exception as exc:  # pragma: no cover
-        # Если TEST_DATABASE_URL задан явно (CI), это ошибка, а не повод skip.
-        raise RuntimeError(f"не удалось подготовить тестовую БД: {exc}") from exc
+    except Exception:
+        engine.dispose()
+        raise
     yield engine
     engine.dispose()
 

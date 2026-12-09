@@ -31,13 +31,3 @@ COPY --chown=appuser:appuser app ./app
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
-
-
-FROM base AS dev
-
-USER appuser
-RUN uv sync --frozen --no-install-project \
-    && uv cache clean
-COPY --chown=appuser:appuser tests ./tests
-COPY --chown=appuser:appuser scripts ./scripts
-CMD ["pytest", "-q"]
