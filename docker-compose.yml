@@ -1,7 +1,15 @@
 x-app: &app
-  build: .
+  build:
+    context: .
+    target: base
   env_file: .env
   restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
   db:
@@ -11,12 +19,36 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "${BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   migrate:                      # одноразово применяет миграции Alembic
     <<: *app
@@ -26,19 +58,78 @@ services:
       db:
         condition: service_healthy
 
-  api:
+  bootstrap:                    # первый запуск: собирает источники, по которым ещё нет данных
     <<: *app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log
-    ports:
-      - "8000:8000"
+    restart: "no"
+    # CLI возвращает 0 при недоступности внешнего источника; ошибки БД/кода — ненулевой код.
+    command: python -m app.cli bootstrap
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  api:
+    <<: *app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      # /ready проверяет БД, а не только жизнь процесса.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
       interval: 10s
-      timeout: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: celery -A app.worker.celery_app:celery_app worker --loglevel=INFO --concurrency=2 --max-tasks-per-child=50
+    stop_grace_period: 2m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker.celery_app:celery_app inspect ping -d celery@$${HOSTNAME} --timeout 5"]
+      interval: 30s
+      timeout: 15s
       retries: 5
+      start_period: 30s
+
+  beat:
+    <<: *app
+    command: celery -A app.worker.celery_app:celery_app beat --loglevel=INFO --schedule=/tmp/celerybeat-schedule
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/celerybeat-schedule"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  flower:
+    <<: *app
+    command: celery -A app.worker.celery_app:celery_app flower --port=5555 --url_prefix=flower
+    environment:
+      FLOWER_BASIC_AUTH: ${FLOWER_BASIC_AUTH:-admin:admin}
+      FLOWER_UNAUTHENTICATED_API: ${FLOWER_UNAUTHENTICATED_API:-false}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${FLOWER_PORT:-5555}:5555"
+    depends_on:
+      redis:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
 
   pgadmin:
     image: dpage/pgadmin4:8
@@ -47,12 +138,29 @@ services:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
     ports:
-      - "${PGADMIN_PORT:-5050}:80"
+      - "${BIND_ADDRESS:-127.0.0.1}:${PGADMIN_PORT:-5050}:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
-      # Сервер «eco (docker)» регистрируется автоматически при первом старте.
-      # Значения в servers.json соответствуют .env.example: при смене POSTGRES_* поправьте и файл.
       - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  tests:                        # docker compose --profile test run --rm tests
+    <<: *app
+    profiles: ["test"]
+    build:
+      context: .
+      target: dev
+    restart: "no"
+    command: pytest -q
+    environment:
+      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-postgresql+psycopg://eco:eco@db:5432/eco_test}
     depends_on:
       db:
         condition: service_healthy
@@ -60,3 +168,4 @@ services:
 volumes:
   pgdata:
   pgadmin_data:
+  redisdata:

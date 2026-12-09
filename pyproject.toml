@@ -1,16 +1,57 @@
 [project]
 name = "georadar"
-version = "0.1.0"
-description = "Add your description here"
+version = "1.0.0"
+description = "Eco monitoring backend: rad.org.by + orsha-ecokarta, georeferencing, CSV import/export"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = [
-    "alembic>=1.13",
+    "alembic>=1.14,<2",
+    "celery[redis]>=5.4,<6",
     "fastapi>=0.115,<1",
-    "psycopg[binary]>=3.2",
-    "pydantic>=2.7,<3",
-    "pydantic-settings>=2.3",
-    "sqlalchemy>=2.0,<2.1",
-    "tzdata>=2026.5",
-    "uvicorn[standard]>=0.30",
+    "flower>=2.0,<3",
+    "httpx>=0.28,<1",
+    "lxml>=5.3,<7",
+    "pandas>=2.2,<3",
+    "prometheus-client>=0.21,<1",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic>=2.10,<3",
+    "pydantic-settings>=2.6,<3",
+    "python-dateutil>=2.9,<3",
+    "python-multipart>=0.0.18,<1",
+    "rapidfuzz>=3.10,<4",
+    "redis>=5.2,<7",
+    "sqlalchemy>=2.0.36,<2.1",
+    "tzdata>=2024.2",
+    "uvicorn[standard]>=0.32,<1",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<10",
+    "pytest-cov>=6,<8",
+    "ruff>=0.8,<1",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = ["alembic/versions", "app/sources/seed"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B008", "UP042", "UP046"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+markers = [
+    "integration: требует PostgreSQL (TEST_DATABASE_URL)",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/sources/seed/*"]

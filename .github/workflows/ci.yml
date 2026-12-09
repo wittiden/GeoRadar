@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  UV_VERSION: "0.12.21"
+
+jobs:
+  lint:
+    name: Lint and lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Verify lockfile
+        run: uv lock --check
+
+      - name: Ruff
+        run: uv run --frozen ruff check .
+
+      - name: Compile Python sources
+        run: uv run --frozen python -m compileall -q app alembic scripts
+
+  tests:
+    name: Tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: eco
+          POSTGRES_PASSWORD: eco
+          POSTGRES_DB: eco
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eco -d eco"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://eco:eco@localhost:5432/eco_test
+        run: uv run --frozen pytest -q
+
+  docker:
+    name: Docker Compose smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare .env
+        run: cp .env.example .env
+
+      - name: Validate compose config
+        run: docker compose config --quiet
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start database, migrations and API
+        run: docker compose up -d db redis migrate api
+
+      - name: Wait for readiness
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/ready >/dev/null 2>&1; then
+              echo "API is ready"
+              exit 0
+            fi
+            echo "waiting for API ($attempt/60)"
+            sleep 2
+          done
+          echo "API did not become ready"
+          docker compose ps
+          docker compose logs --no-color --tail 200
+          exit 1
+
+      - name: Start Celery worker and beat
+        run: |
+          docker compose up -d worker beat
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T worker celery -A app.worker.celery_app:celery_app inspect ping --timeout 5 >/dev/null 2>&1; then
+              echo "worker is ready"
+              exit 0
+            fi
+            echo "waiting for worker ($attempt/30)"
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --no-color --tail 200 worker beat
+          exit 1
+
+      - name: Smoke test API and CLI
+        run: |
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8000/ready
+          curl -fsS http://localhost:8000/api/v1/meta > /tmp/meta.json
+          curl -fsS http://localhost:8000/api/v1/stats > /tmp/stats.json
+          docker compose exec -T api python -m app.cli collect demo
+          curl -fsS "http://localhost:8000/api/v1/measurements?source=demo&limit=10" > /tmp/demo.json
+          python3 - <<'PY'
+          import json
+
+          meta = json.load(open("/tmp/meta.json", encoding="utf-8"))
+          stats = json.load(open("/tmp/stats.json", encoding="utf-8"))
+          demo = json.load(open("/tmp/demo.json", encoding="utf-8"))
+          assert len(meta["csv_columns"]) == 19, meta["csv_columns"]
+          assert demo["total"] == 3, demo
+          assert stats["totals"]["measurements"] >= 0, stats
+          print("smoke ok:", stats["totals"], "demo:", demo["total"])
+          PY
+
+      - name: Async Celery smoke
+        run: |
+          TASK_ID=$(curl -fsS -X POST "http://localhost:8000/api/v1/sources/demo/collect" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["task_id"])')
+          echo "task: $TASK_ID"
+          for attempt in $(seq 1 30); do
+            STATE=$(curl -fsS "http://localhost:8000/api/v1/tasks/$TASK_ID" \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["state"])')
+            echo "task state ($attempt/30): $STATE"
+            if [ "$STATE" = "SUCCESS" ] || [ "$STATE" = "FAILURE" ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$STATE" = "SUCCESS"
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200 || true
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v || true

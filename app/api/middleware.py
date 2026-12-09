@@ -7,6 +7,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.logging import request_id_var
+from app.core.metrics import REQUEST_COUNT, REQUEST_IN_PROGRESS, REQUEST_LATENCY, path_label
 
 logger = logging.getLogger("app.request")
 
@@ -23,6 +24,13 @@ class RequestLoggingMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+
+        path = scope["path"]
+        method = scope["method"]
+        measure = path != "/metrics"
+        label = path_label(path)
+        if measure:
+            REQUEST_IN_PROGRESS.labels(method=method).inc()
 
         headers = dict(scope["headers"])
         rid = headers.get(b"x-request-id", b"").decode("latin-1")
@@ -46,7 +54,11 @@ class RequestLoggingMiddleware:
             logger.exception("unhandled exception")
             raise
         finally:
-            path = scope["path"]
+            duration = time.perf_counter() - start
+            if measure:
+                REQUEST_IN_PROGRESS.labels(method=method).dec()
+                REQUEST_COUNT.labels(method=method, path=label, status=str(status)).inc()
+                REQUEST_LATENCY.labels(method=method, path=label).observe(duration)
             level = (
                 logging.DEBUG if path in self.quiet_paths and status < 400
                 else logging.ERROR if status >= 500
@@ -58,11 +70,11 @@ class RequestLoggingMiddleware:
                 level,
                 "request",
                 extra={
-                    "method": scope["method"],
+                    "method": method,
                     "path": path,
                     "query": scope["query_string"].decode("latin-1"),
                     "status": status,
-                    "duration_ms": round((time.perf_counter() - start) * 1000, 2),
+                    "duration_ms": round(duration * 1000, 2),
                     "client": client[0] if client else None,
                     "user_agent": headers.get(b"user-agent", b"").decode("latin-1") or None,
                 },

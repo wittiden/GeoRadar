@@ -1,5 +1,16 @@
 .git
-.env
+.gitignore
+.github
+.python-version
 .venv
 __pycache__
 *.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.env
+*.log
+pgdata
+pgadmin_data
+redisdata
+docs
