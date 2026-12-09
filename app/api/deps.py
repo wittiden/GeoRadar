@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta
 
 from fastapi import Header, HTTPException, Query
@@ -84,5 +85,7 @@ def get_measurement_filter(
 
 def require_write_access(x_api_key: str | None = Header(None, alias="X-API-Key")) -> None:
     """Если API_KEY задан, POST-ручки требуют заголовок X-API-Key."""
-    if settings.api_key and x_api_key != settings.api_key:
+    if not settings.api_key:
+        return
+    if not x_api_key or not secrets.compare_digest(x_api_key, settings.api_key):
         raise HTTPException(401, "неверный или отсутствующий X-API-Key")

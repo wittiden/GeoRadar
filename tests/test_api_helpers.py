@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi import HTTPException
 
+from app.api import deps
 from app.api.deps import inclusive_end, validate_range
 from app.core.metrics import path_label
 
@@ -29,6 +30,21 @@ def test_validate_range_accepts_normal_dates():
     start, end = validate_range(datetime(2026, 12, 9), datetime(2026, 12, 9))
     assert start == datetime(2026, 12, 9, tzinfo=MINSK)
     assert end == datetime(2026, 12, 9, 23, 59, 59, 999999, tzinfo=MINSK)
+
+
+def test_require_write_access_uses_configured_key(monkeypatch):
+    monkeypatch.setattr(deps.settings, "api_key", "secret-key")
+    deps.require_write_access("secret-key")
+    with pytest.raises(HTTPException) as exc:
+        deps.require_write_access("wrong")
+    assert exc.value.status_code == 401
+    with pytest.raises(HTTPException):
+        deps.require_write_access(None)
+
+
+def test_require_write_access_open_without_key(monkeypatch):
+    monkeypatch.setattr(deps.settings, "api_key", None)
+    deps.require_write_access(None)
 
 
 def test_metrics_labels_normalize_ids_and_source_codes():
