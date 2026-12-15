@@ -1,11 +1,11 @@
-# GeoRadar — бэкенд экологического мониторинга
+# GeoRadar — экологический мониторинг
 
 [![CI](https://github.com/wittiden/GeoRadar/actions/workflows/ci.yml/badge.svg)](https://github.com/wittiden/GeoRadar/actions/workflows/ci.yml)
 
 Сервис собирает данные радиационного и экологического мониторинга с двух
 источников, привязывает их к координатам, накапливает историю и отдаёт через
 HTTP API. Поддерживает загрузку новых данных из CSV и выгрузку выбранных
-измерений в CSV. Только бэкенд: интерфейс — Swagger/ReDoc и API.
+измерений в CSV. Веб-интерфейс показывает карту станций, измерения и источники, поддерживает фильтры и экспорт CSV.
 
 Источники:
 
@@ -52,6 +52,7 @@ docker compose up -d --build
 
 | Сервис | Адрес |
 |---|---|
+| Веб-интерфейс | http://localhost:8000/monitor/ |
 | Swagger | http://localhost:8000/docs |
 | ReDoc | http://localhost:8000/redoc |
 | OpenAPI | http://localhost:8000/openapi.json |
@@ -275,6 +276,9 @@ CSV пользователя ──────────────┴─►
 
 Подробный контракт: [`docs/data-contract.md`](docs/data-contract.md).
 
+Веб-интерфейс использует контур Беларуси из [Natural Earth 1:110m](https://github.com/datasets/geo-boundaries-world-110m).
+Правила проектирования интерфейса и источники исследования собраны в [скилле frontend-without-cliches](.agents/skills/frontend-without-cliches/SKILL.md).
+
 ## CI
 
 GitHub Actions: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Запускается
@@ -330,7 +334,7 @@ fixture `postgres_container` через Testcontainers поднимает
 | `MAX_UPLOAD_MB` | `50` | лимит CSV |
 | `EXPORT_MAX_ROWS` | `1000000` | лимит выгрузки |
 | `API_KEY` | пусто | если задан, POST-ручки требуют `X-API-Key` |
-| `CORS_ORIGINS` | `*` | origins для будущего фронтенда |
+| `CORS_ORIGINS` | `*` | origins для внешних клиентов |
 
 ## Ограничения и важные оговорки
 
