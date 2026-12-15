@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GeoRadar — экологический мониторинг</title>
+  <link rel="stylesheet" href="/monitor/style.css">
+  <script type="module" src="/monitor/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <strong>Geo<span>Radar</span></strong>
+    <nav aria-label="Навигация"><a href="#measurements">Измерения</a><a href="#sources">Источники</a><a href="/docs">API</a></nav>
+  </header>
+  <main>
+    <header class="intro">
+      <p>Беларусь / Сеть наблюдений</p>
+      <h1>Экологический мониторинг</h1>
+    </header>
+    <form id="filters">
+      <label>Источник<select name="source"><option value="">Все источники</option></select></label>
+      <label>Показатель<select name="parameter"><option value="">Все показатели</option></select></label>
+      <label>Название станции<input name="q" type="search" placeholder="Например, Орша"></label>
+      <button class="primary">Применить</button>
+      <button type="reset">Сбросить</button>
+    </form>
+    <p id="catalog-status" role="status" hidden></p>
+    <section class="atlas" aria-labelledby="map-title">
+      <div class="map-region">
+        <h2 id="map-title">Карта станций</h2>
+        <div class="map">
+          <canvas id="map" aria-hidden="true"></canvas>
+          <div id="markers" aria-hidden="true"></div>
+        </div>
+        <div class="map-footer"><span id="map-status" role="status">Загрузка станций…</span><a href="https://www.naturalearthdata.com/">Границы Natural Earth</a></div>
+      </div>
+      <aside class="station-panel" aria-labelledby="station-title">
+        <label for="station">Станция на карте</label>
+        <select id="station"><option value="">Все станции</option></select>
+        <h2 id="station-title">Все станции</h2>
+        <p id="station-info">Выберите станцию на карте или в списке, чтобы посмотреть её измерения.</p>
+        <a id="station-link" hidden>Открыть в OpenStreetMap →</a>
+      </aside>
+    </section>
+    <section id="measurements">
+      <div class="section-head"><div><h2>Измерения</h2><p id="measurement-status" role="status">Загрузка…</p></div><a id="export" class="button" hidden>Скачать CSV ↓</a></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица измерений">
+        <table><thead><tr><th>Станция</th><th>Показатель</th><th>Значение</th><th>Дата · Минск</th><th>Источник</th></tr></thead><tbody id="rows"></tbody></table>
+      </div>
+      <div class="pager"><button id="prev" disabled>← Назад</button><button id="next" disabled>Далее →</button></div>
+    </section>
+    <section id="sources"><h2>Источники</h2><ul id="source-list"></ul></section>
+  </main>
+  <footer class="footer">GeoRadar · данные экологического мониторинга</footer>
+</body>
+</html>

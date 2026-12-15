@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light;
+  --paper: #f7f5ec;
+  --ink: #1b322a;
+  --muted: #4a6055;
+  --line: #b7c4b8;
+  --map: #e4e9dc;
+  --accent: #9e3f26;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+a { color: inherit; text-underline-offset: .23em; }
+a:hover { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.masthead, main, .footer { max-width: 1440px; margin: auto; padding-inline: clamp(16px, 5vw, 72px); }
+.masthead { min-height: 67px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; border-bottom: 1px solid var(--line); }
+.masthead strong { font: bold 28px Georgia, serif; }
+.masthead strong span { color: var(--accent); }
+nav { display: flex; gap: clamp(12px, 3vw, 36px); font-size: .88rem; }
+.intro { padding-block: 35px 25px; }
+.intro p { margin: 0 0 5px; color: var(--accent); font-size: .85rem; font-weight: 650; }
+h1, h2 { font-family: Georgia, serif; line-height: 1.12; margin: 0; font-weight: 500; }
+h1 { font-size: clamp(2.15rem, 5.2vw, 4.65rem); letter-spacing: -.05em; }
+h2 { font-size: clamp(1.45rem, 2.4vw, 2.1rem); }
+form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding-block: 12px 20px; }
+form label { flex: 1 1 170px; min-width: 0; }
+label { display: block; font-size: .83rem; font-weight: 650; }
+input, select, button, .button { font: inherit; color: inherit; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--paper); }
+label input, label select, .station-panel select { width: 100%; margin-top: 5px; }
+button, .button { cursor: pointer; font-size: .9rem; }
+button:disabled { opacity: .48; cursor: default; }
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+.primary { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.atlas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(225px, 1fr); border-block: 1px solid var(--line); }
+.map-region { min-width: 0; background: var(--map); }
+.map-region h2 { padding: 17px 18px 0; }
+.map { position: relative; height: clamp(280px, 33vw, 460px); }
+canvas, #markers { position: absolute; inset: 0; width: 100%; height: 100%; }
+#markers { pointer-events: none; }
+.marker { position: absolute; transform: translate(-50%, -50%); min-height: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; pointer-events: auto; }
+.marker::after { content: ''; position: absolute; inset: 6px; border: 1px solid var(--paper); border-radius: 50%; background: var(--ink); }
+.marker:hover::after, .marker.active::after { inset: 3px; background: var(--accent); }
+.marker.active { z-index: 1; }
+.map-footer { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; padding: 8px 18px; color: var(--muted); font-size: .78rem; }
+.station-panel { border-left: 1px solid var(--line); padding: 22px; overflow-wrap: anywhere; }
+.station-panel h2 { margin-top: 26px; }
+.station-panel p, .section-head p { color: var(--muted); }
+#measurements, #sources { margin-block: 36px; }
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px 16px; }
+.section-head p { margin: 6px 0 12px; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .89rem; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--map); }
+th:nth-child(3), td:nth-child(3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td:nth-child(4) { white-space: nowrap; }
+.pager { display: flex; justify-content: end; gap: 8px; margin-top: 12px; }
+#source-list { list-style: none; padding: 0; }
+#source-list li { padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.footer { border-top: 1px solid var(--line); padding-block: 18px; color: var(--muted); font-size: .85rem; }
+@media (max-width: 690px) {
+  .masthead { padding-block: 9px; }
+  .atlas { grid-template-columns: 1fr; }
+  .station-panel { border-left: 0; border-top: 1px solid var(--line); padding: 17px; }
+  .station-panel h2 { margin-top: 15px; }
+}

@@ -1,9 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.middleware import RequestLoggingMiddleware
 from app.api.routers import api_router, health
@@ -70,6 +72,7 @@ app.add_middleware(RequestLoggingMiddleware)
 
 app.include_router(health.router)
 app.include_router(api_router, prefix="/api/v1")
+app.mount("/monitor", StaticFiles(directory=Path(__file__).with_name("frontend"), html=True), name="monitor")
 
 
 @app.get("/", include_in_schema=False)
@@ -78,6 +81,7 @@ def root() -> dict:
         "app": settings.app_name,
         "version": settings.app_version,
         "docs": "/docs",
+        "monitor": "/monitor/",
         "openapi": "/openapi.json",
         "api": "/api/v1",
         "health": "/health",
